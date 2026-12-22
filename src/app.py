@@ -1,3 +1,4 @@
+from __future__ import annotations
 import json
 import os
 import pandas as pd
@@ -17,6 +18,56 @@ from src.discovery_tools import (
 load_dotenv()
 
 st.set_page_config(page_title="Enterprise Data Discovery Agent", layout="wide")
+
+# --- Agent Architect Custom Theme & Background ---
+st.markdown("""
+<style>
+    .stApp {
+        background-color: #0b0f19;
+        background-image:
+            radial-gradient(circle at 15% 20%, rgba(56, 189, 248, 0.14), transparent 35%),
+            radial-gradient(circle at 85% 80%, rgba(139, 92, 246, 0.16), transparent 40%),
+            linear-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+        background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+        background-attachment: fixed;
+        color: #e2e8f0;
+    }
+    section[data-testid="stSidebar"] {
+        background: rgba(15, 23, 42, 0.85);
+        border-right: 1px solid rgba(56, 189, 248, 0.2);
+        backdrop-filter: blur(10px);
+    }
+    .agent-badge {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 999px;
+        background: linear-gradient(90deg, rgba(56, 189, 248, 0.2), rgba(139, 92, 246, 0.2));
+        border: 1px solid rgba(56, 189, 248, 0.45);
+        color: #7dd3fc;
+        font-size: 0.78rem;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        margin-bottom: 8px;
+    }
+    .stTextInput input {
+        background-color: rgba(15, 23, 42, 0.85) !important;
+        border: 1px solid rgba(56, 189, 248, 0.35) !important;
+        color: #f8fafc !important;
+        border-radius: 8px;
+    }
+    .stButton > button[kind="primary"] {
+        background: linear-gradient(90deg, #0284c7, #7c3aed);
+        border: none;
+        color: white;
+        font-weight: 600;
+        border-radius: 8px;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+st.markdown('<div class="agent-badge">TEAM: AGENT ARCHITECT</div>', unsafe_allow_html=True)
+
 st.title("Enterprise Data Discovery Agent")
 st.caption("Ask a business question to discover Databricks tables, inspect SQL, view results, and explore charts.")
 
@@ -65,7 +116,7 @@ if st.button("Run Discovery", type="primary") and query:
     with st.spinner("Discovering tables, generating SQL, and querying Databricks..."):
         ai_client = genai.Client(api_key=gemini_key)
         response = ai_client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3.5-flash-lite",
             contents=query,
             config=types.GenerateContentConfig(
                 system_instruction=SYSTEM_PROMPT,
