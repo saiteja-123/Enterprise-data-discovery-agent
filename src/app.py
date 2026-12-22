@@ -115,17 +115,73 @@ if st.button("Run Discovery", type="primary") and query:
 
     with st.spinner("Discovering tables, generating SQL, and querying Databricks..."):
         ai_client = genai.Client(api_key=gemini_key)
-        response = ai_client.models.generate_content(
-            model="gemini-3.5-flash-lite",
-            contents=query,
-            config=types.GenerateContentConfig(
-                system_instruction=SYSTEM_PROMPT,
-                tools=[search_tables, get_table_schema, suggest_joins],
-                temperature=0.1,
-            ),
+        tool_map = {
+            "search_tables": search_tables,
+            "get_table_schema": get_table_schema,
+            "suggest_joins": suggest_joins,
+        }
+        contents = [types.Content(role="user", parts=[types.Part.from_text(text=query)])]
+        config = types.GenerateContentConfig(
+            system_instruction=SYSTEM_PROMPT,
+            tools=[search_tables, get_table_schema, suggest_joins],
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
         )
+        response = None
+        import time
+
+        def _generate_with_retry(contents_arg, config_arg):
+            models_to_try = ["gemini-3.5-flash-lite", "gemini-2.5-flash"]
+            last_err = None
+            for model_name in models_to_try:
+                for attempt in range(3):
+                    try:
+                        return ai_client.models.generate_content(
+                            model=model_name,
+                            contents=contents_arg,
+                            config=config_arg,
+                        )
+                    except Exception as exc:
+                        last_err = exc
+                        if "503" in str(exc) or "UNAVAILABLE" in str(exc) or "429" in str(exc):
+                            time.sleep(2 * (attempt + 1))
+                            continue
+                        raise
+            raise last_err
+
+        for step in range(10):
+            response = _generate_with_retry(contents, config)
+            fcs = getattr(response, "function_calls", None) or []
+            if not fcs:
+                break
+            contents.append(response.candidates[0].content)
+            fr_parts = []
+            for fc in fcs:
+                fn = tool_map.get(fc.name)
+                try:
+                    result = fn(**dict(fc.args or {})) if fn else {"error": f"Unknown tool: {fc.name}"}
+                except Exception as exc:
+                    result = {"error": str(exc)}
+                fr_parts.append(
+                    types.Part.from_function_response(
+                        name=fc.name,
+                        response={"result": result},
+                    )
+                )
+            contents.append(types.Content(role="user", parts=fr_parts))
+        else:
+            # Force a final JSON response without tools if max steps reached
+            contents.append(types.Content(role="user", parts=[types.Part.from_text(text="Stop calling tools and return your final JSON response now using the schema/tables already discovered.")]))
+            response = _generate_with_retry(
+                contents,
+                types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
+            )
 
         raw_text = (response.text or "").strip()
+        if not raw_text:
+            st.error("Gemini returned empty text. Full response details:")
+            st.write(response)
+            st.stop()
+
         if raw_text.startswith("```"):
             raw_text = raw_text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
 
